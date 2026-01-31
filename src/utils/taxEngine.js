@@ -1,0 +1,74 @@
+
+// Tax Brackets for 2026 (Married Filing Jointly)
+// Note: These are projected or example brackets based on typical inflation adjustments.
+// In a real scenario, these would be exact to the IRS/FTB published tables.
+
+export const FEDERAL_BRACKETS_2026 = [
+    { limit: 23850, rate: 0.10 },
+    { limit: 96950, rate: 0.12 },
+    { limit: 206700, rate: 0.22 },
+    { limit: 395350, rate: 0.24 },
+    { limit: 501600, rate: 0.32 },
+    { limit: 751600, rate: 0.35 },
+    { limit: Infinity, rate: 0.37 },
+];
+
+export const CA_BRACKETS_2026 = [
+    { limit: 22158, rate: 0.01 },
+    { limit: 52528, rate: 0.02 },
+    { limit: 82904, rate: 0.04 },
+    { limit: 115084, rate: 0.06 },
+    { limit: 145448, rate: 0.08 },
+    { limit: 742958, rate: 0.093 },
+    { limit: 891542, rate: 0.103 },
+    { limit: 1485906, rate: 0.113 },
+    { limit: Infinity, rate: 0.123 },
+];
+
+export const STANDARD_DEDUCTION_FED_2026 = 30000; // Projected MFJ
+export const STANDARD_DEDUCTION_CA_2026 = 11412; // 2025 Tax Year (Filed 2026) MFJ
+
+/**
+ * Calculates tax liability based on taxable income and provided brackets.
+ * Formula: Progressive tax calculation.
+ * @param {number} taxableIncome 
+ * @param {Array<{limit: number, rate: number}>} brackets 
+ * @returns {number} Total tax
+ */
+function calculateProgressiveTax(taxableIncome, brackets) {
+    let remainingIncome = taxableIncome;
+    let previousLimit = 0;
+    let totalTax = 0;
+
+    for (const bracket of brackets) {
+        if (remainingIncome <= 0) break;
+
+        // Income > Previous Limit? Then tax the chunk.
+        const taxChunk = Math.max(0, Math.min(taxableIncome, bracket.limit) - previousLimit);
+        totalTax += taxChunk * bracket.rate;
+
+        previousLimit = bracket.limit;
+    }
+    return totalTax;
+}
+
+export function calculateFederalTax(grossIncome) {
+    const taxable = Math.max(0, grossIncome - STANDARD_DEDUCTION_FED_2026);
+    return calculateProgressiveTax(taxable, FEDERAL_BRACKETS_2026);
+}
+
+export function calculateCaliforniaTax(grossIncome) {
+    const taxable = Math.max(0, grossIncome - STANDARD_DEDUCTION_CA_2026);
+    let totalTax = calculateProgressiveTax(taxable, CA_BRACKETS_2026);
+
+    // 1% Mental Health Services Tax on Taxable Income > $1,000,000
+    if (taxable > 1000000) {
+        totalTax += (taxable - 1000000) * 0.01;
+    }
+
+    return totalTax;
+}
+
+export function calculateTotalTax(grossIncome) {
+    return calculateFederalTax(grossIncome) + calculateCaliforniaTax(grossIncome);
+}
