@@ -1,4 +1,4 @@
-import { calculateTotalTax } from './taxEngine';
+import { calculateTotalTax, getFederalMarginalRate, getCaliforniaMarginalRate, calculateFederalTax, calculateCaliforniaTax } from './taxEngine';
 
 // RMD Uniform Lifetime Table (truncated/simplified example)
 const RMD_TABLE = {
@@ -154,7 +154,13 @@ export function runSimulation(inputs) {
 
         const grossTaxableIncome = s1Taxable + s2Taxable + annualCapitalGain;
 
-        const totalTax = calculateTotalTax(grossTaxableIncome);
+
+        const fedTax = calculateFederalTax(grossTaxableIncome);
+        const stateTax = calculateCaliforniaTax(grossTaxableIncome);
+        // Ensure total matches (though it should be sum)
+        // const totalTax = calculateTotalTax(grossTaxableIncome); 
+        // Or just sum them:
+        const totalTax = fedTax + stateTax;
 
         // 8. Tax Payment from Remaining Cash
         // We already used some 'liquidCash' for living expenses.
@@ -214,6 +220,8 @@ export function runSimulation(inputs) {
             yearIndex,
             totalNetWorth: (s1TraEnd + s1RothEnd + s2TraEnd + s2RothEnd + currentCash),
             totalTax,
+            fedTax,
+            stateTax,
             rmd: totalRMD,
             taxableIncome: grossTaxableIncome,
             s1Taxable,
@@ -225,7 +233,9 @@ export function runSimulation(inputs) {
             // Breakdowns for Charts
             taxDeferredBalance: s1TraEnd + s2TraEnd,
             rothBalance: s1RothEnd + s2RothEnd,
-            cashBalance: currentCash
+            cashBalance: currentCash,
+            fedMarginalRate: getFederalMarginalRate(grossTaxableIncome),
+            stateMarginalRate: getCaliforniaMarginalRate(grossTaxableIncome)
         });
 
         // Next Loop State

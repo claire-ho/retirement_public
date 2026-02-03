@@ -69,6 +69,47 @@ export function calculateCaliforniaTax(grossIncome) {
     return totalTax;
 }
 
+
+
 export function calculateTotalTax(grossIncome) {
     return calculateFederalTax(grossIncome) + calculateCaliforniaTax(grossIncome);
+}
+
+/**
+ * Determines the highest tax bracket rate reached (marginal rate).
+ * @param {number} taxableIncome 
+ * @param {Array<{limit: number, rate: number}>} brackets 
+ * @returns {number} The marginal tax rate (e.g., 0.22 for 22%)
+ */
+export function getMarginalTaxRate(taxableIncome, brackets) {
+    if (taxableIncome <= 0) return 0;
+
+    // Find the last bracket where income exceeds the *previous* limit.
+    // Actually, simpler: find the bracket that contains the taxableIncome.
+    // Brackets are sorted by limit.
+
+    for (const bracket of brackets) {
+        if (taxableIncome <= bracket.limit) {
+            return bracket.rate;
+        }
+    }
+    // Should be caught by the last bracket having limit: Infinity, but just in case:
+    return brackets[brackets.length - 1].rate;
+}
+
+export function getFederalMarginalRate(grossIncome) {
+    const taxable = Math.max(0, grossIncome - STANDARD_DEDUCTION_FED_2026);
+    return getMarginalTaxRate(taxable, FEDERAL_BRACKETS_2026);
+}
+
+export function getCaliforniaMarginalRate(grossIncome) {
+    const taxable = Math.max(0, grossIncome - STANDARD_DEDUCTION_CA_2026);
+    let rate = getMarginalTaxRate(taxable, CA_BRACKETS_2026);
+
+    // 1% Mental Health Services Tax check (effectively bumps marginal rate by 1% if over 1M)
+    if (taxable > 1000000) {
+        rate += 0.01;
+    }
+
+    return rate;
 }

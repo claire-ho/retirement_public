@@ -1,50 +1,80 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { runSimulation } from './utils/calculations';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, BarChart, Bar } from 'recharts';
-import { Settings, DollarSign, TrendingUp, Activity, Download } from 'lucide-react';
+import { Settings, DollarSign, TrendingUp, Activity, Download, RotateCcw } from 'lucide-react';
+
+const INITIAL_SHARED = {
+    annualReturn: 5.0,
+    inflationRate: 2.5,
+    baseLivingExpenses: 120000,
+    ssTaxablePercent: 0.85,
+    investmentSale: 0,
+    capitalGainPercentage: 0,
+    initialCash: 0
+};
+
+const INITIAL_SPOUSE1 = {
+    currentAge: 55,
+    retirementAge: 65,
+    ssStartAge: 66,
+    initialTaxDeferred: 1000000,
+    initialRoth: 0,
+    preRetirementIncome: 0,
+    pensionIncome: 0,
+    ssBaseBenefit: 30000,
+    rothConversionAmount: 100000,
+    rothConversionStartAge: 65
+};
+
+const INITIAL_SPOUSE2 = {
+    currentAge: 55,
+    retirementAge: 60,
+    ssStartAge: 65,
+    initialTaxDeferred: 1000000,
+    initialRoth: 0,
+    preRetirementIncome: 0,
+    pensionIncome: 0,
+    ssBaseBenefit: 25000,
+    rothConversionAmount: 50000,
+    rothConversionStartAge: 65
+};
 
 function App() {
     // Shared Assumptions
-    const [shared, setShared] = useState({
-        annualReturn: 5.0,
-        inflationRate: 2.5,
-        baseLivingExpenses: 120000,
-        ssTaxablePercent: 0.85,
-        investmentSale: 0,
-        capitalGainPercentage: 0,
-        initialCash: 0
+    // Shared Assumptions
+    const [shared, setShared] = useState(() => {
+        const saved = localStorage.getItem('retire_shared');
+        return saved ? JSON.parse(saved) : INITIAL_SHARED;
     });
 
     // Spouse 1
-    const [spouse1, setSpouse1] = useState({
-        currentAge: 55,
-        retirementAge: 65,
-        ssStartAge: 66,
-        initialTaxDeferred: 1000000,
-        initialRoth: 0,
-        preRetirementIncome: 0,
-        pensionIncome: 0,
-        ssBaseBenefit: 30000,
-        rothConversionAmount: 100000,
-        rothConversionStartAge: 65
+    const [spouse1, setSpouse1] = useState(() => {
+        const saved = localStorage.getItem('retire_spouse1');
+        return saved ? JSON.parse(saved) : INITIAL_SPOUSE1;
     });
 
-    // Spouse 2 (Defaults differently or same?)
-    const [spouse2, setSpouse2] = useState({
-        currentAge: 55,
-        retirementAge: 60,
-        ssStartAge: 65,
-        initialTaxDeferred: 1000000,
-        initialRoth: 0,
-        preRetirementIncome: 0,
-        pensionIncome: 0,
-        ssBaseBenefit: 25000,
-        rothConversionAmount: 50000,
-        rothConversionStartAge: 65
+    // Spouse 2
+    const [spouse2, setSpouse2] = useState(() => {
+        const saved = localStorage.getItem('retire_spouse2');
+        return saved ? JSON.parse(saved) : INITIAL_SPOUSE2;
     });
 
     const [activeTab, setActiveTab] = useState('s1'); // 's1' | 's2' | 'shared'
     const [results, setResults] = useState([]);
+
+    // Persist to LocalStorage
+    useEffect(() => {
+        localStorage.setItem('retire_shared', JSON.stringify(shared));
+    }, [shared]);
+
+    useEffect(() => {
+        localStorage.setItem('retire_spouse1', JSON.stringify(spouse1));
+    }, [spouse1]);
+
+    useEffect(() => {
+        localStorage.setItem('retire_spouse2', JSON.stringify(spouse2));
+    }, [spouse2]);
+
 
     useEffect(() => {
         const data = runSimulation({ spouse1, spouse2, shared });
@@ -66,6 +96,17 @@ function App() {
         setSpouse2(prev => ({ ...prev, [name]: parseFloat(value) || 0 }));
     };
 
+    const handleReset = () => {
+        if (confirm('Are you sure you want to reset all inputs to default values? This cannot be undone.')) {
+            setShared(INITIAL_SHARED);
+            setSpouse1(INITIAL_SPOUSE1);
+            setSpouse2(INITIAL_SPOUSE2);
+            localStorage.removeItem('retire_shared');
+            localStorage.removeItem('retire_spouse1');
+            localStorage.removeItem('retire_spouse2');
+        }
+    };
+
     const finalNetWorth = results.length > 0 ? results[results.length - 1].totalNetWorth : 0;
     const totalTaxesPaid = results.reduce((sum, r) => sum + r.totalTax, 0);
     const totalTaxableIncome = results.reduce((sum, r) => sum + r.taxableIncome, 0);
@@ -74,14 +115,24 @@ function App() {
     return (
         <div className="min-h-screen p-8 max-w-7xl mx-auto space-y-8">
             {/* Header */}
-            <header className="flex items-center space-x-3 pb-6 border-b border-slate-200">
-                <div className="p-3 bg-blue-600 rounded-lg shadow-lg">
-                    <TrendingUp className="w-8 h-8 text-white" />
+            <header className="flex items-center justify-between pb-6 border-b border-slate-200">
+                <div className="flex items-center space-x-3">
+                    <div className="p-3 bg-blue-600 rounded-lg shadow-lg">
+                        <TrendingUp className="w-8 h-8 text-white" />
+                    </div>
+                    <div>
+                        <h1 className="text-3xl font-bold text-slate-900">Retirement Strategy Planner</h1>
+                        <p className="text-slate-500">Dual-Filer Optimization (Husband & Wife)</p>
+                    </div>
                 </div>
-                <div>
-                    <h1 className="text-3xl font-bold text-slate-900">Retirement Strategy Planner</h1>
-                    <p className="text-slate-500">Dual-Filer Optimization (Husband & Wife)</p>
-                </div>
+                <button
+                    onClick={handleReset}
+                    className="flex items-center gap-2 px-4 py-2 text-slate-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors border border-transparent hover:border-red-100"
+                    title="Reset all data to defaults"
+                >
+                    <RotateCcw size={18} />
+                    <span className="font-medium">Reset Defaults</span>
+                </button>
             </header>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -232,8 +283,8 @@ function App() {
                                 <Tooltip formatter={(val) => `$${Math.round(val).toLocaleString()}`} labelFormatter={(age) => `Husband Age: ${age}`} />
                                 <Legend />
                                 <Area type="monotone" dataKey="cashBalance" stackId="1" stroke="#94a3b8" fill="#cbd5e1" name="Cash on Hand" />
-                                <Area type="monotone" dataKey="rothBalance" stackId="1" stroke="#10b981" fill="url(#colorRoth)" name="Combined Roth" />
                                 <Area type="monotone" dataKey="taxDeferredBalance" stackId="1" stroke="#3b82f6" fill="url(#colorTra)" name="Combined Tax Deferred" />
+                                <Area type="monotone" dataKey="rothBalance" stackId="1" stroke="#10b981" fill="url(#colorRoth)" name="Combined Roth" />
                             </AreaChart>
                         </ResponsiveContainer>
                     </div>
@@ -246,7 +297,7 @@ function App() {
                                 <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                                 <XAxis dataKey="age" />
                                 <YAxis tickFormatter={(val) => `$${val / 1000}k`} />
-                                <Tooltip formatter={(val) => `$${Math.round(val).toLocaleString()}`} />
+                                <Tooltip content={<CustomTaxTooltip />} />
                                 <Legend />
                                 <Bar dataKey="s1Taxable" stackId="a" fill="#3b82f6" name="Husband Taxable" radius={[0, 0, 0, 0]} />
                                 <Bar dataKey="s2Taxable" stackId="a" fill="#ec4899" name="Wife Taxable" radius={[0, 0, 0, 0]} />
@@ -263,7 +314,7 @@ function App() {
                                     <XAxis dataKey="age" />
                                     <YAxis tickFormatter={(val) => `$${val / 1000}k`} />
                                     <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                                    <Tooltip formatter={(val) => `$${Math.round(val).toLocaleString()}`} />
+                                    <Tooltip content={<CustomTaxLiabilityTooltip />} />
                                     <Legend />
                                     <Bar dataKey="taxPaidFromCash" stackId="t" fill="#ef4444" name="Tax (Cash Flow)" radius={[0, 0, 0, 0]} />
                                     <Bar dataKey="taxPaidFromRoth" stackId="t" fill="#9333ea" name="Tax (Roth Shortfall)" radius={[4, 4, 0, 0]} />
@@ -378,6 +429,65 @@ function SummaryCard({ title, value, sub, color }) {
             {sub && <div className="text-xs text-slate-400 mt-1">{sub}</div>}
         </div>
     );
+}
+
+
+
+function CustomTaxLiabilityTooltip({ active, payload, label }) {
+    if (active && payload && payload.length) {
+        const data = payload[0].payload;
+        return (
+            <div className="bg-white p-3 border border-slate-200 shadow-lg rounded-lg opacity-95">
+                <p className="font-semibold text-slate-700 mb-2">Age: {label}</p>
+                <div className="space-y-1 text-xs">
+                    <div className="flex justify-between gap-4 mb-1 pb-1 border-b border-slate-100">
+                        <span className="text-slate-600 font-medium">Total Tax Liability:</span>
+                        <span className="font-bold text-slate-900">${Math.round(data.totalTax).toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between gap-4 text-slate-500">
+                        <span>Federal Tax:</span>
+                        <span>${Math.round(data.fedTax).toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between gap-4 text-slate-500">
+                        <span>State Tax:</span>
+                        <span>${Math.round(data.stateTax).toLocaleString()}</span>
+                    </div>
+                    <div className="mt-2 pt-2 border-t border-slate-100 flex justify-between gap-4 text-slate-500">
+                        <span className="text-red-500">Paid from Cash:</span>
+                        <span>${Math.round(data.taxPaidFromCash).toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between gap-4 text-slate-500">
+                        <span className="text-purple-600">Paid from Roth:</span>
+                        <span>${Math.round(data.taxPaidFromRoth).toLocaleString()}</span>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+    return null;
+}
+
+function CustomTaxTooltip({ active, payload, label }) {
+    if (active && payload && payload.length) {
+        // payload[0].payload contains the full data object for this index
+        const data = payload[0].payload;
+        return (
+            <div className="bg-white p-3 border border-slate-200 shadow-lg rounded-lg opacity-95">
+                <p className="font-semibold text-slate-700 mb-2">Age: {label}</p>
+                {payload.map((entry, index) => (
+                    <div key={index} className="text-sm" style={{ color: entry.color }}>
+                        {entry.name}: ${Math.round(entry.value).toLocaleString()}
+                    </div>
+                ))}
+                <div className="mt-2 pt-2 border-t border-slate-100 text-xs text-slate-500">
+                    <div className="font-medium text-slate-700 mb-1">Total Taxable: ${Math.round(data.taxableIncome).toLocaleString()}</div>
+                    <div>Top Fed Bracket: {(data.fedMarginalRate * 100).toFixed(1)}%</div>
+                    <div>Top State Bracket: {(data.stateMarginalRate * 100).toFixed(1)}%</div>
+                </div>
+            </div>
+        );
+    }
+    return null;
 }
 
 export default App;
