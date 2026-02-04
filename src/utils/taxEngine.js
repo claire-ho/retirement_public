@@ -25,7 +25,7 @@ export const CA_BRACKETS_2026 = [
     { limit: Infinity, rate: 0.123 },
 ];
 
-export const STANDARD_DEDUCTION_FED_2026 = 30000; // Projected MFJ
+export const STANDARD_DEDUCTION_FED_2026 = 32200; // Updated projection per user (likely accounts for 2x >65 add-ons)
 export const STANDARD_DEDUCTION_CA_2026 = 11412; // 2025 Tax Year (Filed 2026) MFJ
 
 /**
