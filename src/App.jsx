@@ -337,14 +337,10 @@ function App() {
                                         minTickGap={30}
                                     />
                                     <YAxis tickFormatter={(val) => `$${val / 1000}k`} />
-                                    <Tooltip
-                                        formatter={(val) => `$${Math.round(val).toLocaleString()}`}
-                                        labelFormatter={(age) => `Husband: ${age} / Wife: ${age + (spouse2.currentAge - spouse1.currentAge)}`}
-                                        contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                                    />
+                                    <Tooltip content={<CustomRMDTooltip ageDiff={spouse2.currentAge - spouse1.currentAge} />} />
                                     <Legend />
-                                    <Bar dataKey="rmd1" stackId="r" fill="#f59e0b" name="S1 RMD" radius={[0, 0, 0, 0]} />
-                                    <Bar dataKey="rmd2" stackId="r" fill="#ec4899" name="S2 RMD" radius={[4, 4, 0, 0]} />
+                                    <Bar dataKey="rmd1" stackId="r" fill="#f59e0b" name="Husband" radius={[0, 0, 0, 0]} />
+                                    <Bar dataKey="rmd2" stackId="r" fill="#ec4899" name="Wife" radius={[4, 4, 0, 0]} />
                                 </BarChart>
                             </ResponsiveContainer>
                         </div>
