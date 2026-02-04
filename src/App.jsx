@@ -440,6 +440,15 @@ function CustomTaxLiabilityTooltip({ active, payload, label }) {
             <div className="bg-white p-3 border border-slate-200 shadow-lg rounded-lg opacity-95">
                 <p className="font-semibold text-slate-700 mb-2">Age: {label}</p>
                 <div className="space-y-1 text-xs">
+                    <div className="flex justify-between gap-4 mb-2 pb-2 border-b border-slate-100">
+                        <span className="text-slate-500">Gross Income:</span>
+                        <span className="font-medium">${Math.round(data.taxableIncome).toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between gap-4 mb-2 pb-2 border-b border-slate-100 text-slate-500">
+                        <span>Std Deduction:</span>
+                        <span>-${Math.round(data.standardDeductionFed).toLocaleString()}</span>
+                    </div>
+
                     <div className="flex justify-between gap-4 mb-1 pb-1 border-b border-slate-100">
                         <span className="text-slate-600 font-medium">Total Tax Liability:</span>
                         <span className="font-bold text-slate-900">${Math.round(data.totalTax).toLocaleString()}</span>
