@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { runSimulation } from './utils/calculations';
+import { findOptimalStrategy } from './utils/optimizer';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, BarChart, Bar, ReferenceLine, Label } from 'recharts';
 import { Settings, DollarSign, TrendingUp, Activity, Download, RotateCcw } from 'lucide-react';
 
@@ -60,7 +61,7 @@ function App() {
     });
 
     const [activeTab, setActiveTab] = useState('s1'); // 's1' | 's2' | 'shared'
-    const [results, setResults] = useState([]);
+    const [isOptimizerOpen, setIsOptimizerOpen] = useState(false);
 
     // Persist to LocalStorage
     useEffect(() => {
@@ -76,10 +77,7 @@ function App() {
     }, [spouse2]);
 
 
-    useEffect(() => {
-        const data = runSimulation({ spouse1, spouse2, shared });
-        setResults(data);
-    }, [spouse1, spouse2, shared]);
+
 
     const handleSharedChange = (e) => {
         const { name, value } = e.target;
@@ -96,6 +94,9 @@ function App() {
         setSpouse2(prev => ({ ...prev, [name]: parseFloat(value) || 0 }));
     };
 
+    // Run Calculations
+    const results = useMemo(() => runSimulation({ spouse1, spouse2, shared }), [spouse1, spouse2, shared]);
+
     const handleReset = () => {
         if (confirm('Are you sure you want to reset all inputs to default values? This cannot be undone.')) {
             setShared(INITIAL_SHARED);
@@ -111,6 +112,13 @@ function App() {
     const totalTaxesPaid = results.reduce((sum, r) => sum + r.totalTax, 0);
     const totalTaxableIncome = results.reduce((sum, r) => sum + r.taxableIncome, 0);
     const effectiveTaxRate = totalTaxableIncome > 0 ? ((totalTaxesPaid / totalTaxableIncome) * 100).toFixed(1) : "0.0";
+
+    const handleOptimizeApply = (result) => {
+        setSpouse1(result.bestSpouse1);
+        setSpouse2(result.bestSpouse2);
+        setIsOptimizerOpen(false); // Close modal
+        setActiveTab('s1'); // Switch to inputs
+    };
 
     return (
         <div className="min-h-screen p-8 max-w-7xl mx-auto space-y-8">
@@ -172,25 +180,46 @@ function App() {
                     )}
 
                     {activeTab === 'shared' && (
-                        <section className="bg-white p-6 rounded-xl shadow-sm border border-slate-100 animate-fade-in">
-                            <h2 className="flex items-center text-lg font-semibold mb-4 text-slate-800">
-                                <Settings className="w-5 h-5 mr-2 text-slate-500" />
-                                Joint & Economic Assumptions
-                            </h2>
-                            <div className="space-y-4">
-                                <InputGroup label="Initial Cash on Hand ($)" name="initialCash" value={shared.initialCash} onChange={handleSharedChange} step={1000} />
-                                <InputGroup label="Base Living Expenses ($)" name="baseLivingExpenses" value={shared.baseLivingExpenses} onChange={handleSharedChange} step={1000} />
-                                <div className="grid grid-cols-2 gap-4">
-                                    <InputGroup label="Return (%)" name="annualReturn" value={shared.annualReturn} onChange={handleSharedChange} step={0.1} />
-                                    <InputGroup label="Inflation (%)" name="inflationRate" value={shared.inflationRate} onChange={handleSharedChange} step={0.1} />
+                        <>
+                            <section className="bg-white p-6 rounded-xl shadow-sm border border-slate-100 animate-fade-in">
+                                <h2 className="flex items-center text-lg font-semibold mb-4 text-slate-800">
+                                    <Settings className="w-5 h-5 mr-2 text-slate-500" />
+                                    Joint & Economic Assumptions
+                                </h2>
+                                <div className="space-y-4">
+                                    <InputGroup label="Initial Cash on Hand ($)" name="initialCash" value={shared.initialCash} onChange={handleSharedChange} step={1000} />
+                                    <InputGroup label="Base Living Expenses ($)" name="baseLivingExpenses" value={shared.baseLivingExpenses} onChange={handleSharedChange} step={1000} />
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <InputGroup label="Return (%)" name="annualReturn" value={shared.annualReturn} onChange={handleSharedChange} step={0.1} />
+                                        <InputGroup label="Inflation (%)" name="inflationRate" value={shared.inflationRate} onChange={handleSharedChange} step={0.1} />
+                                    </div>
+                                    <hr className="my-4 border-slate-100" />
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <InputGroup label="Annual Invest. Sale ($)" name="investmentSale" value={shared.investmentSale} onChange={handleSharedChange} step={1000} description="Gross sale proceeds" />
+                                        <InputGroup label="Est. Capital Gain (%)" name="capitalGainPercentage" value={shared.capitalGainPercentage} onChange={handleSharedChange} step={1} description="% of sale that is gain" />
+                                    </div>
                                 </div>
-                                <hr className="my-4 border-slate-100" />
-                                <div className="grid grid-cols-2 gap-4">
-                                    <InputGroup label="Annual Invest. Sale ($)" name="investmentSale" value={shared.investmentSale} onChange={handleSharedChange} step={1000} description="Gross sale proceeds" />
-                                    <InputGroup label="Est. Capital Gain (%)" name="capitalGainPercentage" value={shared.capitalGainPercentage} onChange={handleSharedChange} step={1} description="% of sale that is gain" />
+                                <div className="mt-6 pt-4 border-t border-slate-100">
+                                    <button
+                                        onClick={() => setIsOptimizerOpen(true)}
+                                        className="w-full flex justify-center items-center gap-2 py-3 bg-indigo-50 text-indigo-700 font-semibold rounded-lg hover:bg-indigo-100 border border-indigo-200 transition-colors shadow-sm"
+                                    >
+                                        <TrendingUp size={18} />
+                                        Launch Strategy Optimizer
+                                    </button>
                                 </div>
-                            </div>
-                        </section>
+                            </section>
+
+                            {/* Optimization Modal Component Rendered via Portal Logic */}
+                            <OptimizationPanel
+                                isOpen={isOptimizerOpen}
+                                onClose={() => setIsOptimizerOpen(false)}
+                                spouse1={spouse1}
+                                spouse2={spouse2}
+                                shared={shared}
+                                onApply={handleOptimizeApply}
+                            />
+                        </>
                     )}
 
                     {/* Export Button */}
@@ -552,6 +581,163 @@ const CustomDualTick = ({ x, y, payload, ageDiff }) => {
                 <tspan fill="#ec4899" fontWeight="500" dx={2}>{age2}</tspan>
             </text>
         </g>
+    );
+};
+
+const OptimizationPanel = ({ isOpen, onClose, spouse1, spouse2, shared, onApply }) => {
+    const [loading, setLoading] = useState(false);
+    const [result, setResult] = useState(null);
+    const [objective, setObjective] = useState('netWorth');
+
+    // Reset when opened
+    useEffect(() => {
+        if (isOpen) {
+            setResult(null);
+            setLoading(false);
+            setObjective('netWorth');
+        }
+    }, [isOpen]);
+
+    const handleOptimize = async () => {
+        setLoading(true);
+        setResult(null);
+        setTimeout(async () => {
+            // Pass objective to optimizer
+            const res = await findOptimalStrategy({ spouse1, spouse2, shared }, null, objective);
+            setResult(res);
+            setLoading(false);
+        }, 100);
+    };
+
+    if (!isOpen) return null;
+
+    return (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
+            <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
+                {/* Header */}
+                <div className="bg-gradient-to-r from-indigo-50 to-blue-50 p-6 border-b border-indigo-100 flex justify-between items-center">
+                    <div>
+                        <h2 className="flex items-center text-xl font-bold text-indigo-900">
+                            <TrendingUp className="w-6 h-6 mr-2 text-indigo-600" />
+                            Strategy Optimizer
+                        </h2>
+                        <p className="text-sm text-indigo-600 mt-1">AI-driven Roth conversion analysis</p>
+                    </div>
+                    <button onClick={onClose} className="text-slate-400 hover:text-slate-600 transition-colors">
+                        <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                    </button>
+                </div>
+
+                <div className="p-6">
+                    {/* Controls */}
+                    {!loading && !result && (
+                        <div className="space-y-6">
+                            <div>
+                                <label className="block text-sm font-medium text-slate-700 mb-3">Optimization Goal</label>
+                                <div className="grid grid-cols-2 gap-3 p-1 bg-slate-100 rounded-xl">
+                                    <button
+                                        onClick={() => setObjective('netWorth')}
+                                        className={`px-4 py-3 text-sm font-semibold rounded-lg transition-all ${objective === 'netWorth' ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-black/5' : 'text-slate-500 hover:text-slate-700'}`}
+                                    >
+                                        Maximize Net Worth
+                                    </button>
+                                    <button
+                                        onClick={() => setObjective('minTax')}
+                                        className={`px-4 py-3 text-sm font-semibold rounded-lg transition-all ${objective === 'minTax' ? 'bg-white text-emerald-600 shadow-sm ring-1 ring-black/5' : 'text-slate-500 hover:text-slate-700'}`}
+                                    >
+                                        Minimize Lifetime Tax
+                                    </button>
+                                </div>
+                                <p className="text-xs text-slate-500 mt-2 ml-1">
+                                    {objective === 'netWorth'
+                                        ? "Finds the strategy that results in the highest possible portfolio value at age 95."
+                                        : "Finds the strategy that results in the lowest total tax paid over your lifetime."}
+                                </p>
+                            </div>
+
+                            <button
+                                onClick={handleOptimize}
+                                className="w-full flex justify-center items-center gap-2 py-4 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200"
+                            >
+                                <Activity className="w-5 h-5" />
+                                Run Optimization Analysis
+                            </button>
+                        </div>
+                    )}
+
+                    {loading && (
+                        <div className="py-12 flex flex-col items-center justify-center text-center space-y-4">
+                            <div className="relative">
+                                <div className="w-16 h-16 border-4 border-indigo-100 border-t-indigo-600 rounded-full animate-spin"></div>
+                                <div className="absolute inset-0 flex items-center justify-center">
+                                    <Activity className="w-6 h-6 text-indigo-600 animate-pulse" />
+                                </div>
+                            </div>
+                            <p className="text-indigo-900 font-medium">Running 500+ Simulations...</p>
+                            <p className="text-sm text-slate-500">Checking every age and amount combination</p>
+                        </div>
+                    )}
+
+                    {result && (
+                        <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-500">
+                            {/* Key Metrics */}
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className={`p-4 rounded-xl border ${objective === 'minTax' ? 'bg-emerald-50 border-emerald-100' : 'bg-slate-50 border-slate-100'}`}>
+                                    <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Tax Saved</div>
+                                    <div className="text-2xl font-bold text-emerald-600 flex items-baseline gap-1">
+                                        {result.taxSaved > 0 ? '+' : ''}${Math.round(result.taxSaved / 1000).toLocaleString()}k
+                                    </div>
+                                </div>
+                                <div className={`p-4 rounded-xl border ${objective === 'netWorth' ? 'bg-blue-50 border-blue-100' : 'bg-slate-50 border-slate-100'}`}>
+                                    <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Net Worth Gain</div>
+                                    <div className="text-2xl font-bold text-blue-600 flex items-baseline gap-1">
+                                        {result.gain > 0 ? '+' : ''}${Math.round(result.gain / 1000).toLocaleString()}k
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Strategy Card */}
+                            <div className="bg-slate-50 rounded-xl p-5 border border-slate-200">
+                                <h4 className="text-sm font-semibold text-slate-800 mb-4 flex items-center">
+                                    <span className="w-2 h-2 rounded-full bg-indigo-500 mr-2"></span>
+                                    Recommended Strategy
+                                </h4>
+                                <div className="space-y-4">
+                                    <div className="flex justify-between items-center text-sm">
+                                        <span className="text-slate-600">Husband (Start Age / Amt)</span>
+                                        <div className="font-mono font-medium text-slate-900 bg-white px-2 py-1 rounded border border-slate-200 shadow-sm">
+                                            {result.bestSpouse1.rothConversionStartAge} yrs / ${Math.round(result.bestSpouse1.rothConversionAmount / 1000)}k
+                                        </div>
+                                    </div>
+                                    <div className="flex justify-between items-center text-sm">
+                                        <span className="text-slate-600">Wife (Start Age / Amt)</span>
+                                        <div className="font-mono font-medium text-slate-900 bg-white px-2 py-1 rounded border border-slate-200 shadow-sm">
+                                            {result.bestSpouse2.rothConversionStartAge} yrs / ${Math.round(result.bestSpouse2.rothConversionAmount / 1000)}k
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Action Buttons */}
+                            <div className="flex gap-3 pt-2">
+                                <button
+                                    onClick={onClose}
+                                    className="flex-1 py-3 px-4 bg-white border border-slate-300 text-slate-700 font-semibold rounded-xl hover:bg-slate-50 hover:text-slate-900 transition-colors"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    onClick={() => onApply(result)}
+                                    className="flex-1 py-3 px-4 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-200"
+                                >
+                                    Apply Strategy
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            </div>
+        </div>
     );
 };
 
