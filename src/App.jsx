@@ -480,8 +480,20 @@ function CustomTaxTooltip({ active, payload, label }) {
                     </div>
                 ))}
                 <div className="mt-2 pt-2 border-t border-slate-100 text-xs text-slate-500">
-                    <div className="font-medium text-slate-700 mb-1">Total Taxable: ${Math.round(data.taxableIncome).toLocaleString()}</div>
-                    <div>Top Fed Bracket: {(data.fedMarginalRate * 100).toFixed(1)}%</div>
+                    <div className="flex justify-between gap-4">
+                        <span>Total Gross Income:</span>
+                        <span>${Math.round(data.taxableIncome).toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between gap-4 text-slate-400">
+                        <span>Std Deduction (Fed):</span>
+                        <span>-${Math.round(data.standardDeductionFed).toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between gap-4 font-medium text-slate-700 mb-1 border-t border-slate-100 mt-1 pt-1">
+                        <span>Net Fed Taxable:</span>
+                        <span>${Math.round(data.fedTaxableIncome).toLocaleString()}</span>
+                    </div>
+
+                    <div className="mt-2">Top Fed Bracket: {(data.fedMarginalRate * 100).toFixed(1)}%</div>
                     <div>Top State Bracket: {(data.stateMarginalRate * 100).toFixed(1)}%</div>
                 </div>
             </div>

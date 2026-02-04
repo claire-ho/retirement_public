@@ -1,4 +1,4 @@
-import { calculateTotalTax, getFederalMarginalRate, getCaliforniaMarginalRate, calculateFederalTax, calculateCaliforniaTax } from './taxEngine';
+import { calculateTotalTax, getFederalMarginalRate, getCaliforniaMarginalRate, calculateFederalTax, calculateCaliforniaTax, STANDARD_DEDUCTION_FED_2026, STANDARD_DEDUCTION_CA_2026 } from './taxEngine';
 
 // RMD Uniform Lifetime Table (truncated/simplified example)
 const RMD_TABLE = {
@@ -50,17 +50,27 @@ export function runSimulation(inputs) {
         const annualExpenses = baseLivingExpenses * compoundInflation;
 
         // 2. Income Sources (Combined)
+        // 2. Income Sources (Combined)
         // Spouse 1 Income
         let wage1 = 0, pension1 = 0, ss1 = 0;
         if (age1 < spouse1.retirementAge) wage1 = spouse1.preRetirementIncome * compoundInflation;
         else pension1 = spouse1.pensionIncome; // Fixed
-        if (age1 >= spouse1.ssStartAge) ss1 = spouse1.ssBaseBenefit * compoundInflation;
+
+        // SS logic change: anchored to ssStartAge (Nominal Input)
+        if (age1 >= spouse1.ssStartAge) {
+            const ssInflation = Math.pow(1 + inflationRate / 100, age1 - spouse1.ssStartAge);
+            ss1 = spouse1.ssBaseBenefit * ssInflation;
+        }
 
         // Spouse 2 Income
         let wage2 = 0, pension2 = 0, ss2 = 0;
         if (age2 < spouse2.retirementAge) wage2 = spouse2.preRetirementIncome * compoundInflation;
         else pension2 = spouse2.pensionIncome; // Fixed
-        if (age2 >= spouse2.ssStartAge) ss2 = spouse2.ssBaseBenefit * compoundInflation;
+
+        if (age2 >= spouse2.ssStartAge) {
+            const ssInflation = Math.pow(1 + inflationRate / 100, age2 - spouse2.ssStartAge);
+            ss2 = spouse2.ssBaseBenefit * ssInflation;
+        }
 
         const totalFixedIncome = wage1 + pension1 + ss1 + wage2 + pension2 + ss2;
 
@@ -230,7 +240,12 @@ export function runSimulation(inputs) {
             taxPaidFromRoth: payTaxRoth1 + payTaxRoth2,
             taxPaidFromCash: totalTax - (payTaxRoth1 + payTaxRoth2),
 
-            // Breakdowns for Charts
+            // Breakdowns for Charts & Tooltips
+            standardDeductionFed: STANDARD_DEDUCTION_FED_2026,
+            standardDeductionState: STANDARD_DEDUCTION_CA_2026,
+            fedTaxableIncome: Math.max(0, grossTaxableIncome - STANDARD_DEDUCTION_FED_2026),
+            stateTaxableIncome: Math.max(0, grossTaxableIncome - STANDARD_DEDUCTION_CA_2026),
+
             taxDeferredBalance: s1TraEnd + s2TraEnd,
             rothBalance: s1RothEnd + s2RothEnd,
             cashBalance: currentCash,
