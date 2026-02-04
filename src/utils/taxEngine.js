@@ -113,3 +113,40 @@ export function getCaliforniaMarginalRate(grossIncome) {
 
     return rate;
 }
+
+/**
+ * Calculates the federally taxable portion of Social Security benefits for MFJ.
+ * Based on IRS Pub 915 Worksheet 1 (Provisional Income).
+ * 
+ * Formula:
+ * 1. Provisional Income = Modified AGI (w/o SS) + TaxExemptInterest + 0.5 * SS
+ * 2. Thresholds (MFJ):
+ *    - Base Amount: $32,000
+ *    - Adjusted Base: $44,000
+ * 
+ * Logic:
+ * - If ProvInc <= 32k: 0% taxable
+ * - If 32k < ProvInc <= 44k: Up to 50% taxable
+ * - If ProvInc > 44k: Up to 85% taxable
+ */
+export function calculateTaxableSS_MFJ(totalSS, otherIncome) {
+    const provisionalIncome = otherIncome + (0.5 * totalSS);
+
+    // Case 1: Below Base Threshold
+    if (provisionalIncome <= 32000) {
+        return 0;
+    }
+
+    // Amount above $32,000 but subject to 50% rate
+    // Note: The "Working" logic for MFJ is:
+    // Taxable = Min(0.5 * SS, 0.5 * (ProvInc - 32000)) ... if ProvInc <= 44000
+    // Taxable = Min(0.85 * SS, 0.85 * (ProvInc - 44000) + 6000) ... if ProvInc > 44000
+
+    if (provisionalIncome <= 44000) {
+        return Math.min(0.5 * totalSS, 0.5 * (provisionalIncome - 32000));
+    } else {
+        // Above 44,000
+        // The 6000 is 50% of the (44000 - 32000) band.
+        return Math.min(0.85 * totalSS, 0.85 * (provisionalIncome - 44000) + 6000);
+    }
+}

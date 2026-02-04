@@ -1,4 +1,4 @@
-import { calculateTotalTax, getFederalMarginalRate, getCaliforniaMarginalRate, calculateFederalTax, calculateCaliforniaTax, STANDARD_DEDUCTION_FED_2026, STANDARD_DEDUCTION_CA_2026 } from './taxEngine';
+import { calculateTotalTax, getFederalMarginalRate, getCaliforniaMarginalRate, calculateFederalTax, calculateCaliforniaTax, calculateTaxableSS_MFJ, STANDARD_DEDUCTION_FED_2026, STANDARD_DEDUCTION_CA_2026 } from './taxEngine.js';
 
 // RMD Uniform Lifetime Table (truncated/simplified example)
 const RMD_TABLE = {
@@ -7,6 +7,32 @@ const RMD_TABLE = {
     88: 13.7, 89: 13.1, 90: 12.2, 91: 11.5, 92: 10.8, 93: 10.1, 94: 9.5, 95: 8.9,
     96: 8.4, 97: 7.8, 98: 7.3, 99: 6.8, 100: 6.4
 };
+
+// 2026 is the base year for Age inputs per Tax Engine constants
+const CURRENT_YEAR_BASE = 2026;
+
+/**
+ * Calculates RMD Start Age based on Birth Year (SECURE Act 2.0).
+ * Schedule:
+ * - Born <= June 30, 1949: 70.5
+ * - Born July 1, 1949 - 1950: 72
+ * - Born 1951 - 1959: 73
+ * - Born >= 1960: 75
+ * 
+ * Simplified for Annual Model (no dates):
+ * - Born <= 1948: 70.5 (Use 71 for integer loop trigger?) -> Effectively already started for anyone currently > 78.
+ * - Born 1949-1950: 72
+ * - Born 1951-1959: 73
+ * - Born >= 1960: 75
+ */
+export function getRMDStartAge(currentAge) {
+    const birthYear = CURRENT_YEAR_BASE - currentAge;
+
+    if (birthYear >= 1960) return 75;
+    if (birthYear >= 1951) return 73;
+    if (birthYear >= 1949) return 72;
+    return 70.5; // Logic will handle float check if needed, or loops use >= int
+}
 
 export function getRMDDivisor(age) {
     return RMD_TABLE[age] || (age > 100 ? 6.0 : 0);
@@ -19,7 +45,6 @@ export function runSimulation(inputs) {
     const results = [];
 
     // We run until the *youngest* reaches 100 or simply for X years.
-    // Let's run until Spouse 1 is 95 as the anchor, but ensure we handle Spouse 2 correctly.
     const maxAgeS1 = 95;
     const duration = maxAgeS1 - spouse1.currentAge;
 
@@ -50,7 +75,6 @@ export function runSimulation(inputs) {
         const annualExpenses = baseLivingExpenses * compoundInflation;
 
         // 2. Income Sources (Combined)
-        // 2. Income Sources (Combined)
         // Spouse 1 Income
         let wage1 = 0, pension1 = 0, ss1 = 0;
         if (age1 < spouse1.retirementAge) wage1 = spouse1.preRetirementIncome * compoundInflation;
@@ -79,13 +103,16 @@ export function runSimulation(inputs) {
         const annualCapitalGain = annualSale * (capitalGainPercentage / 100);
 
         // 3. RMDs (Separate)
+        const rmdStartAge1 = getRMDStartAge(spouse1.currentAge);
+        const rmdStartAge2 = getRMDStartAge(spouse2.currentAge);
+
         let rmd1 = 0, rmd2 = 0;
-        if (age1 >= 73 && s1.traBal > 0) {
-            const div = getRMDDivisor(age1);
+        if (age1 >= rmdStartAge1 && s1.traBal > 0) {
+            const div = getRMDDivisor(Math.floor(age1)); // Ensure integer lookups
             if (div > 0) rmd1 = s1.traBal / div;
         }
-        if (age2 >= 73 && s2.traBal > 0) {
-            const div = getRMDDivisor(age2);
+        if (age2 >= rmdStartAge2 && s2.traBal > 0) {
+            const div = getRMDDivisor(Math.floor(age2));
             if (div > 0) rmd2 = s2.traBal / div;
         }
         const totalRMD = rmd1 + rmd2;
@@ -156,20 +183,34 @@ export function runSimulation(inputs) {
         const totalTraDistributions = rmd1 + rmd2 + wTra1 + wTra2;
 
         // 7. Taxes
-        const taxableSS1 = ss1 * ssTaxablePercent;
-        const taxableSS2 = ss2 * ssTaxablePercent;
+        // Calculate Total Other Income (MAGI components for SS Provisional Income)
+        // Note: Includes Wages, Pension, RMDs, Withdrawals, Conversions, Capital Gains
+        const totalOtherIncome = wage1 + pension1 + wage2 + pension2 + rmd1 + wTra1 + conv1 + rmd2 + wTra2 + conv2 + annualCapitalGain;
+        const totalSS = ss1 + ss2;
 
-        const s1Taxable = wage1 + pension1 + taxableSS1 + (rmd1 + wTra1) + conv1;
-        const s2Taxable = wage2 + pension2 + taxableSS2 + (rmd2 + wTra2) + conv2;
+        // Federal Taxable SS (Dynamic Provisional Income Test)
+        const taxableSS_Fed_Total = calculateTaxableSS_MFJ(totalSS, totalOtherIncome);
 
-        const grossTaxableIncome = s1Taxable + s2Taxable + annualCapitalGain;
+        // Prorate for individual display (S1 vs S2) - Visual Only
+        let taxableSS1_Fed = 0;
+        let taxableSS2_Fed = 0;
+        if (totalSS > 0) {
+            taxableSS1_Fed = (ss1 / totalSS) * taxableSS_Fed_Total;
+            taxableSS2_Fed = (ss2 / totalSS) * taxableSS_Fed_Total;
+        }
 
+        // Gross Taxable Incomes
+        const grossTaxableIncome_Fed = totalOtherIncome + taxableSS_Fed_Total;
+        const grossTaxableIncome_State = totalOtherIncome; // CA Exempts SS
 
-        const fedTax = calculateFederalTax(grossTaxableIncome);
-        const stateTax = calculateCaliforniaTax(grossTaxableIncome);
+        // Update individual taxable for charts (using Federal basis for consistency in general view)
+        const s1Taxable = wage1 + pension1 + taxableSS1_Fed + (rmd1 + wTra1) + conv1;
+        const s2Taxable = wage2 + pension2 + taxableSS2_Fed + (rmd2 + wTra2) + conv2;
+
+        // Calculate Taxes
+        const fedTax = calculateFederalTax(grossTaxableIncome_Fed);
+        const stateTax = calculateCaliforniaTax(grossTaxableIncome_State);
         // Ensure total matches (though it should be sum)
-        // const totalTax = calculateTotalTax(grossTaxableIncome); 
-        // Or just sum them:
         const totalTax = fedTax + stateTax;
 
         // 8. Tax Payment from Remaining Cash
@@ -220,9 +261,6 @@ export function runSimulation(inputs) {
         s2TraEnd *= (1 + annualReturn / 100);
         s2RothEnd *= (1 + annualReturn / 100);
 
-        // Cash Balance Growth (0% per user requirement)
-        // currentCash = currentCash;
-
         // Store Results
         results.push({
             age: age1, // Display Age (Primary)
@@ -232,25 +270,34 @@ export function runSimulation(inputs) {
             totalTax,
             fedTax,
             stateTax,
+            stateTax,
             rmd: totalRMD,
-            taxableIncome: grossTaxableIncome,
+            rmd1, // New field for breakdown
+            rmd2, // New field for breakdown
+            taxableIncome: grossTaxableIncome_Fed,
             s1Taxable,
             s2Taxable,
             annualCapitalGain,
+            totalIncomeRaw: totalFixedIncome + totalRMD + wTra1 + wTra2 + conv1 + conv2 + annualCapitalGain,
             taxPaidFromRoth: payTaxRoth1 + payTaxRoth2,
             taxPaidFromCash: totalTax - (payTaxRoth1 + payTaxRoth2),
 
             // Breakdowns for Charts & Tooltips
             standardDeductionFed: STANDARD_DEDUCTION_FED_2026,
             standardDeductionState: STANDARD_DEDUCTION_CA_2026,
-            fedTaxableIncome: Math.max(0, grossTaxableIncome - STANDARD_DEDUCTION_FED_2026),
-            stateTaxableIncome: Math.max(0, grossTaxableIncome - STANDARD_DEDUCTION_CA_2026),
+            fedTaxableIncome: Math.max(0, grossTaxableIncome_Fed - STANDARD_DEDUCTION_FED_2026),
+            stateTaxableIncome: Math.max(0, grossTaxableIncome_State - STANDARD_DEDUCTION_CA_2026),
 
             taxDeferredBalance: s1TraEnd + s2TraEnd,
             rothBalance: s1RothEnd + s2RothEnd,
             cashBalance: currentCash,
-            fedMarginalRate: getFederalMarginalRate(grossTaxableIncome),
-            stateMarginalRate: getCaliforniaMarginalRate(grossTaxableIncome)
+            fedMarginalRate: getFederalMarginalRate(grossTaxableIncome_Fed),
+            stateMarginalRate: getCaliforniaMarginalRate(grossTaxableIncome_State),
+            // Metadata for UI (e.g. Reference Lines)
+            meta: {
+                rmdStartAge1,
+                rmdStartAge2
+            }
         });
 
         // Next Loop State

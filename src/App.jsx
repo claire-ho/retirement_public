@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { runSimulation } from './utils/calculations';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, BarChart, Bar } from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, BarChart, Bar, ReferenceLine, Label } from 'recharts';
 import { Settings, DollarSign, TrendingUp, Activity, Download, RotateCcw } from 'lucide-react';
 
 const INITIAL_SHARED = {
@@ -329,11 +329,22 @@ function App() {
                             <ResponsiveContainer width="100%" height="100%">
                                 <BarChart data={results}>
                                     <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                                    <XAxis dataKey="age" />
+                                    <XAxis
+                                        dataKey="age"
+                                        height={50}
+                                        tick={(props) => <CustomDualTick {...props} ageDiff={spouse2.currentAge - spouse1.currentAge} />}
+                                        interval="preserveStartEnd"
+                                        minTickGap={30}
+                                    />
                                     <YAxis tickFormatter={(val) => `$${val / 1000}k`} />
-                                    <Tooltip formatter={(val) => `$${Math.round(val).toLocaleString()}`} />
+                                    <Tooltip
+                                        formatter={(val) => `$${Math.round(val).toLocaleString()}`}
+                                        labelFormatter={(age) => `Husband: ${age} / Wife: ${age + (spouse2.currentAge - spouse1.currentAge)}`}
+                                        contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                                    />
                                     <Legend />
-                                    <Bar dataKey="rmd" fill="#f59e0b" name="RMD Amount" radius={[4, 4, 0, 0]} />
+                                    <Bar dataKey="rmd1" stackId="r" fill="#f59e0b" name="S1 RMD" radius={[0, 0, 0, 0]} />
+                                    <Bar dataKey="rmd2" stackId="r" fill="#ec4899" name="S2 RMD" radius={[4, 4, 0, 0]} />
                                 </BarChart>
                             </ResponsiveContainer>
                         </div>
@@ -440,34 +451,29 @@ function CustomTaxLiabilityTooltip({ active, payload, label }) {
             <div className="bg-white p-3 border border-slate-200 shadow-lg rounded-lg opacity-95">
                 <p className="font-semibold text-slate-700 mb-2">Age: {label}</p>
                 <div className="space-y-1 text-xs">
-                    <div className="flex justify-between gap-4 mb-2 pb-2 border-b border-slate-100">
-                        <span className="text-slate-500">Gross Income:</span>
-                        <span className="font-medium">${Math.round(data.taxableIncome).toLocaleString()}</span>
+                    <div className="flex justify-between gap-4 text-slate-500">
+                        <span>Total Income:</span>
+                        <span>${Math.round(data.totalIncomeRaw).toLocaleString()}</span>
                     </div>
                     <div className="flex justify-between gap-4 mb-2 pb-2 border-b border-slate-100 text-slate-500">
-                        <span>Std Deduction:</span>
-                        <span>-${Math.round(data.standardDeductionFed).toLocaleString()}</span>
+                        <span>Taxable:</span>
+                        <span>${Math.round(data.taxableIncome).toLocaleString()}</span>
                     </div>
 
-                    <div className="flex justify-between gap-4 mb-1 pb-1 border-b border-slate-100">
-                        <span className="text-slate-600 font-medium">Total Tax Liability:</span>
+                    <div className="flex justify-between gap-4 mb-1 border-b border-slate-100 pb-1">
+                        <span className="text-slate-700 font-bold">Total Tax:</span>
                         <span className="font-bold text-slate-900">${Math.round(data.totalTax).toLocaleString()}</span>
                     </div>
-                    <div className="flex justify-between gap-4 text-slate-500">
-                        <span>Federal Tax:</span>
-                        <span>${Math.round(data.fedTax).toLocaleString()}</span>
+                    {/* Source Breakdown: Color Coded */}
+                    <div className="flex justify-end gap-3 text-xs mb-2">
+                        <span className="font-medium" style={{ color: '#ef4444' }}>${Math.round(data.taxPaidFromCash).toLocaleString()}</span>
+                        <span className="text-slate-300">|</span>
+                        <span className="font-medium" style={{ color: '#9333ea' }}>${Math.round(data.taxPaidFromRoth).toLocaleString()}</span>
                     </div>
-                    <div className="flex justify-between gap-4 text-slate-500">
-                        <span>State Tax:</span>
-                        <span>${Math.round(data.stateTax).toLocaleString()}</span>
-                    </div>
-                    <div className="mt-2 pt-2 border-t border-slate-100 flex justify-between gap-4 text-slate-500">
-                        <span className="text-red-500">Paid from Cash:</span>
-                        <span>${Math.round(data.taxPaidFromCash).toLocaleString()}</span>
-                    </div>
-                    <div className="flex justify-between gap-4 text-slate-500">
-                        <span className="text-purple-600">Paid from Roth:</span>
-                        <span>${Math.round(data.taxPaidFromRoth).toLocaleString()}</span>
+
+                    <div className="flex justify-between gap-4 text-xs text-slate-400 border-t border-slate-100 pt-1">
+                        <span>Fed: ${Math.round(data.fedTax).toLocaleString()}</span>
+                        <span>State: ${Math.round(data.stateTax).toLocaleString()}</span>
                     </div>
                 </div>
             </div>
@@ -510,5 +516,47 @@ function CustomTaxTooltip({ active, payload, label }) {
     }
     return null;
 }
+
+const CustomRMDTooltip = ({ active, payload, label, ageDiff }) => {
+    if (active && payload && payload.length) {
+        const data = payload[0].payload;
+        const total = data.rmd1 + data.rmd2;
+        return (
+            <div className="bg-white p-3 border border-slate-200 shadow-lg rounded-lg opacity-95">
+                <p className="font-semibold text-slate-700 mb-2">
+                    <span className="text-blue-600">H: {label}</span> <span className="text-slate-400">/</span> <span className="text-pink-500">W: {label + ageDiff}</span>
+                </p>
+                <div className="space-y-1 text-sm">
+                    <div className="flex justify-between gap-4 font-bold text-amber-600 border-b border-amber-100 pb-1 mb-1">
+                        <span>Total RMD:</span>
+                        <span>${Math.round(total).toLocaleString()}</span>
+                    </div>
+                    {payload.map((entry, index) => (
+                        <div key={index} className="flex justify-between gap-4" style={{ color: entry.color }}>
+                            <span>{entry.name}:</span>
+                            <span>${Math.round(entry.value).toLocaleString()}</span>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        );
+    }
+    return null;
+};
+
+const CustomDualTick = ({ x, y, payload, ageDiff }) => {
+    const age1 = payload.value;
+    const age2 = age1 + ageDiff;
+
+    return (
+        <g transform={`translate(${x},${y})`}>
+            <text x={0} y={0} dy={16} textAnchor="middle" fontSize={10} fontFamily="sans-serif">
+                <tspan fill="#3b82f6" fontWeight="500">{age1}</tspan>
+                <tspan fill="#94a3b8" dx={2} dy={0}>/</tspan>
+                <tspan fill="#ec4899" fontWeight="500" dx={2}>{age2}</tspan>
+            </text>
+        </g>
+    );
+};
 
 export default App;
